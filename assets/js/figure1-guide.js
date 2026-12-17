@@ -8,7 +8,7 @@
   const status = figure.querySelector('[data-f1-status]');
   const desktop = matchMedia('(min-width: 821px)');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const duration = 1500;
+  const duration = 1200;
   let svg, rows, raf = 0, elapsed = 0, lastTime = 0, currentStep = -1;
   let playing = false, hasPlayed = false, visible = false, loading = false;
 
@@ -79,7 +79,7 @@
     if (elapsed >= duration * 3) { complete(); return; }
     const step = Math.floor(elapsed / duration);
     const local = elapsed % duration;
-    const phase = local < 350 ? 0 : local < 800 ? 1 : 2;
+    const phase = local < 280 ? 0 : local < 640 ? 1 : 2;
     if (currentStep !== step) {
       currentStep = step;
       status.textContent = ['Level 1: velocities computed from the parameters given on paper.', 'Level 2: velocities measured from simulated frames.', 'Level 3: velocities measured from real-world frames.'][step];
