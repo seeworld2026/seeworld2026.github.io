@@ -133,7 +133,7 @@ function glideTo(target) {
 addEventListener('wheel', event => {
   if (!event.cancelable || event.defaultPrevented || event.ctrlKey || event.metaKey ||
       event.shiftKey || event.altKey || Math.abs(event.deltaX)>=Math.abs(event.deltaY) ||
-      document.fullscreenElement || document.body.classList.contains('lightbox-open') ||
+      document.fullscreenElement ||
       wheelStaysInControl(event)) return;
 
   const now = performance.now(), gap = now-lastWheel;
@@ -161,97 +161,6 @@ addEventListener('wheel', event => {
   if (turn) turn.queued = size;
   else glideTo(target);
 }, {passive:false});
-
-const lightbox = document.querySelector('#figure-lightbox');
-let lightboxImage = document.querySelector('#lightbox-image');
-const lightboxClose = document.querySelector('.lightbox-close');
-const figureButtons = [...document.querySelectorAll('.figure-open')];
-const chartPreview = lightboxImage?.dataset.chart;
-let zoomId = 0;
-let warmTimer;
-const originals = new WeakMap();
-function originalFor(button) {
-  if (originals.has(button)) return originals.get(button);
-  const img = new Image();
-  img.fetchPriority = 'high';
-  img.src = button.dataset.image;
-  const ready = img.decode().then(() => img, () => {
-    originals.delete(button);
-    return null;
-  });
-  originals.set(button, ready);
-  return ready;
-}
-
-let lastFocus = null;
-const backgroundRegions = [...document.querySelectorAll('body > header, body > main, body > footer, body > .skip-link')];
-
-function closeLightbox() {
-  if (!lightbox || !lightboxImage) return;
-  lightbox.hidden = true;
-  lightbox.setAttribute('aria-hidden', 'true');
-  zoomId++;
-  document.body.classList.remove('lightbox-open');
-  backgroundRegions.forEach((region) => { region.inert = false; });
-  if (lastFocus) lastFocus.focus();
-}
-
-figureButtons.forEach((button) => {
-  button.addEventListener('pointerenter', event => {
-    if (event.pointerType !== 'mouse' || navigator.connection?.saveData ||
-        button.dataset.image.includes('pipeline-motion')) return;
-    clearTimeout(warmTimer);
-    warmTimer = setTimeout(() => originalFor(button), 180);
-  });
-  button.addEventListener('pointerleave', () => clearTimeout(warmTimer));
-  button.addEventListener('click', () => {
-    if (!lightbox || !lightboxImage) return;
-    clearTimeout(warmTimer);
-    lastFocus = button;
-    const id = ++zoomId;
-    const source = button.querySelector('img') || (button.matches('.benchmark-original-link') ? document.querySelector('.figure1-stage img') : null);
-    const preview = new Image();
-    preview.id = 'lightbox-image';
-    preview.alt = source?.alt || 'Failure distributions';
-    preview.src = source?.currentSrc || source?.src || chartPreview;
-    const content = lightboxImage.parentElement;
-    content.style.width = (Number(source?.getAttribute('width')) || 1780) + 'px';
-    lightboxImage.replaceWith(preview);
-    lightboxImage = preview;
-    content.scrollTop = content.scrollLeft = 0;
-    const full = new URL(button.dataset.image, document.baseURI).href;
-    if (preview.src !== full) {
-      const upgrade = img => {
-        if (!img || zoomId !== id || lightbox.hidden || lightboxImage.src === full) return;
-        img.id = 'lightbox-image';
-        img.alt = preview.alt;
-        lightboxImage.replaceWith(img);
-        lightboxImage = img;
-      };
-      if (source?.dataset.detail && source.src !== full && source.src.startsWith('data:')) {
-        source.addEventListener('load', () => {
-          if (id === zoomId && source.currentSrc.startsWith('http')) upgrade(source.cloneNode());
-        }, {once:true});
-      }
-      originalFor(button).then(upgrade);
-    }
-    lightbox.hidden = false;
-    lightbox.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('lightbox-open');
-    backgroundRegions.forEach((region) => { region.inert = true; });
-    lightboxClose?.focus();
-  });
-});
-
-lightboxClose?.addEventListener('click', closeLightbox);
-document.querySelector('[data-lightbox-close]')?.addEventListener('click', closeLightbox);
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && lightbox && !lightbox.hidden) closeLightbox();
-  if (event.key === 'Tab' && lightbox && !lightbox.hidden) {
-    event.preventDefault();
-    lightboxClose?.focus();
-  }
-});
 
 const menuToggle = document.querySelector('.menu-toggle');
 const primaryNav = document.querySelector('#primary-nav');
@@ -333,7 +242,7 @@ if (gallery) {
         img.loading = 'eager';
         try { await img.decode(); }
         catch {
-          img.src = img.closest('button').dataset.image;
+          img.src = img.closest('[data-fallback]').dataset.fallback;
           await img.decode();
         }
       })).catch(error => { ready.delete(index); throw error; });
@@ -392,7 +301,7 @@ if (gallery) {
   function scheduleSlide() {
     clearTimeout(timer);
     if (!displayed || pending !== null || !visible || hovering || document.hidden || motion.matches ||
-        gallery.matches(':focus-visible, :has(:focus-visible)') || lightbox?.hidden === false) return;
+        gallery.matches(':focus-visible, :has(:focus-visible)')) return;
     timer = setTimeout(() => showSlide(active+1),5000);
   }
   const warmup = new IntersectionObserver(([entry])=>{
@@ -413,7 +322,6 @@ if (gallery) {
   gallery.addEventListener('focusout',() => queueMicrotask(scheduleSlide));
   document.addEventListener('visibilitychange',scheduleSlide);
   motion.addEventListener('change',scheduleSlide);
-  if (lightbox) new MutationObserver(scheduleSlide).observe(lightbox,{attributeFilter:['hidden']});
 
   // Handle the whole reading area before the window's section navigation.
   const panel = gallery.closest('.examples-panel');
@@ -429,7 +337,7 @@ if (gallery) {
   let accumulated = 0, handled = false;
   document.addEventListener('wheel', event => {
     if (event.defaultPrevented || !event.cancelable || event.ctrlKey || event.metaKey ||
-        event.altKey || document.fullscreenElement || lightbox?.hidden === false) return;
+        event.altKey || document.fullscreenElement) return;
     const horizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
     const delta = horizontal ? (event.deltaX || event.deltaY) : event.deltaY;
     if (!delta || (!horizontal && (turn || !visible)) || !inExamples(event)) return;

@@ -12,10 +12,9 @@
   let svg, rows, raf = 0, elapsed = 0, lastTime = 0, currentStep = -1;
   let playing = false, hasPlayed = false, visible = false, loading = false;
 
-  // The lightbox already loads data-image on click. Only mobile and fallback need PNG inline.
-  const original = stage.querySelector('button[data-image]');
+  const original = stage.querySelector('[data-fallback]');
   const image = original.querySelector('img');
-  const url = original.dataset.image;
+  const url = original.dataset.fallback;
   stage.dataset.pending = '';
   let near = false, failed = false;
   let detail;
@@ -99,7 +98,6 @@
     figure.dataset.playback = 'playing'; raf = requestAnimationFrame(tick);
   }
   replay.addEventListener('click', () => play());
-  figure.querySelectorAll('.figure-open').forEach(button => button.addEventListener('click', complete));
   document.addEventListener('visibilitychange', () => { if (document.hidden && playing) complete(); });
   desktop.addEventListener('change', () => { if (!desktop.matches) complete(); prepare(); });
   reducedMotion.addEventListener('change', () => {
@@ -125,7 +123,6 @@
       complete();
       if (visible && !hasPlayed && !reducedMotion.matches) play();
     } catch (error) {
-      // Keep the original source image and its existing lightbox if enhancement fails.
       svg = undefined; mount.replaceChildren(); replay.hidden = true;
       stage.classList.remove('is-ready');
       failed = true;
