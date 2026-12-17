@@ -18,19 +18,24 @@
   const url = original.dataset.image;
   stage.dataset.pending = '';
   let near = false, failed = false;
-  function fallback() {
-    if (image.hasAttribute('src')) return;
-    image.loading = 'eager';
-    image.fetchPriority = 'high';
-    image.src = url;
+  let detail;
+  function loadDetail() {
+    if (!detail) {
+      const full = new Image();
+      full.src = url;
+      detail = full.decode().then(() => {
+        image.src = url;
+        figure.querySelectorAll('[data-deferred-frame]').forEach(frame => frame.setAttribute('href', url));
+      }).catch(() => { detail = null; });
+    }
   }
   function prepare() {
     if (!near) return;
     if (desktop.matches) {
-      if (failed) fallback();
+      if (failed) loadDetail();
       else load();
     } else {
-      figure.querySelectorAll('[data-deferred-frame]:not([href])').forEach(frame => frame.setAttribute('href', url));
+      loadDetail();
     }
   }
   if ('IntersectionObserver' in window) {
@@ -45,7 +50,7 @@
   }
   window.addEventListener('beforeprint', () => {
     if (svg) complete();
-    else fallback();
+    else loadDetail();
   });
 
   function cancelFrame() { cancelAnimationFrame(raf); raf = 0; lastTime = 0; }
@@ -124,7 +129,7 @@
       svg = undefined; mount.replaceChildren(); replay.hidden = true;
       stage.classList.remove('is-ready');
       failed = true;
-      fallback();
+      loadDetail();
       console.warn('Figure 1 guide: using the original figure.', error);
     } finally { loading = false; }
   }
