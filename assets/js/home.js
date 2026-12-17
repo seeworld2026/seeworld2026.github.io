@@ -163,9 +163,26 @@ addEventListener('wheel', event => {
 }, {passive:false});
 
 const lightbox = document.querySelector('#figure-lightbox');
-const lightboxImage = document.querySelector('#lightbox-image');
+let lightboxImage = document.querySelector('#lightbox-image');
 const lightboxClose = document.querySelector('.lightbox-close');
 const figureButtons = [...document.querySelectorAll('.figure-open')];
+const chartPreview = lightboxImage?.dataset.chart;
+let zoomId = 0;
+let warmTimer;
+const originals = new WeakMap();
+function originalFor(button) {
+  if (originals.has(button)) return originals.get(button);
+  const img = new Image();
+  img.fetchPriority = 'high';
+  img.src = button.dataset.image;
+  const ready = img.decode().then(() => img, () => {
+    originals.delete(button);
+    return null;
+  });
+  originals.set(button, ready);
+  return ready;
+}
+
 let lastFocus = null;
 const backgroundRegions = [...document.querySelectorAll('body > header, body > main, body > footer, body > .skip-link')];
 
@@ -173,18 +190,51 @@ function closeLightbox() {
   if (!lightbox || !lightboxImage) return;
   lightbox.hidden = true;
   lightbox.setAttribute('aria-hidden', 'true');
-  lightboxImage.removeAttribute('src');
+  zoomId++;
   document.body.classList.remove('lightbox-open');
   backgroundRegions.forEach((region) => { region.inert = false; });
   if (lastFocus) lastFocus.focus();
 }
 
 figureButtons.forEach((button) => {
+  button.addEventListener('pointerenter', event => {
+    if (event.pointerType !== 'mouse' || navigator.connection?.saveData ||
+        button.dataset.image.includes('pipeline-motion')) return;
+    clearTimeout(warmTimer);
+    warmTimer = setTimeout(() => originalFor(button), 180);
+  });
+  button.addEventListener('pointerleave', () => clearTimeout(warmTimer));
   button.addEventListener('click', () => {
     if (!lightbox || !lightboxImage) return;
+    clearTimeout(warmTimer);
     lastFocus = button;
-    lightboxImage.src = button.dataset.image || '';
-    lightboxImage.alt = button.querySelector('img')?.alt || 'Full-resolution figure';
+    const id = ++zoomId;
+    const source = button.querySelector('img') || (button.matches('.benchmark-original-link') ? document.querySelector('.figure1-stage img') : null);
+    const preview = new Image();
+    preview.id = 'lightbox-image';
+    preview.alt = source?.alt || 'Failure distributions';
+    preview.src = source?.currentSrc || source?.src || chartPreview;
+    const content = lightboxImage.parentElement;
+    content.style.width = (Number(source?.getAttribute('width')) || 1780) + 'px';
+    lightboxImage.replaceWith(preview);
+    lightboxImage = preview;
+    content.scrollTop = content.scrollLeft = 0;
+    const full = new URL(button.dataset.image, document.baseURI).href;
+    if (preview.src !== full) {
+      const upgrade = img => {
+        if (!img || zoomId !== id || lightbox.hidden || lightboxImage.src === full) return;
+        img.id = 'lightbox-image';
+        img.alt = preview.alt;
+        lightboxImage.replaceWith(img);
+        lightboxImage = img;
+      };
+      if (source?.dataset.detail && source.src !== full && source.src.startsWith('data:')) {
+        source.addEventListener('load', () => {
+          if (id === zoomId && source.currentSrc.startsWith('http')) upgrade(source.cloneNode());
+        }, {once:true});
+      }
+      originalFor(button).then(upgrade);
+    }
     lightbox.hidden = false;
     lightbox.setAttribute('aria-hidden', 'false');
     document.body.classList.add('lightbox-open');
