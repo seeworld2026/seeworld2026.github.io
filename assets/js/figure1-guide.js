@@ -12,22 +12,41 @@
   let svg, rows, raf = 0, elapsed = 0, lastTime = 0, currentStep = -1;
   let playing = false, hasPlayed = false, visible = false, loading = false;
 
-  // Defer the full-resolution fallback and the three mobile SVG views together.
+  // The lightbox already loads data-image on click. Only mobile and fallback need PNG inline.
   const original = stage.querySelector('button[data-image]');
-  const loadOriginal = () => {
-    const url = original.dataset.image;
-    original.querySelector('img').src = url;
-    document.querySelectorAll('[data-deferred-frame]').forEach(frame=>frame.setAttribute('href',url));
-  };
+  const image = original.querySelector('img');
+  const url = original.dataset.image;
+  stage.dataset.pending = '';
+  let near = false, failed = false;
+  function fallback() {
+    if (image.hasAttribute('src')) return;
+    image.loading = 'eager';
+    image.fetchPriority = 'high';
+    image.src = url;
+  }
+  function prepare() {
+    if (!near) return;
+    if (desktop.matches) {
+      if (failed) fallback();
+      else load();
+    } else {
+      figure.querySelectorAll('[data-deferred-frame]:not([href])').forEach(frame => frame.setAttribute('href', url));
+    }
+  }
   if ('IntersectionObserver' in window) {
-    const warm = new IntersectionObserver(([entry])=>{
-      if (!entry.isIntersecting) return;
-      warm.disconnect();
-      loadOriginal();
-      load();
-    },{rootMargin:'850px 0px'});
+    const warm = new IntersectionObserver(([entry]) => {
+      near = entry.isIntersecting;
+      prepare();
+    }, {rootMargin:'850px 0px'});
     warm.observe(figure);
-  } else loadOriginal();
+  } else {
+    near = true;
+    prepare();
+  }
+  window.addEventListener('beforeprint', () => {
+    if (svg) complete();
+    else fallback();
+  });
 
   function cancelFrame() { cancelAnimationFrame(raf); raf = 0; lastTime = 0; }
   function focusLevel(level, phase = 3, cumulative = false) {
@@ -77,13 +96,13 @@
   replay.addEventListener('click', () => play());
   figure.querySelectorAll('.figure-open').forEach(button => button.addEventListener('click', complete));
   document.addEventListener('visibilitychange', () => { if (document.hidden && playing) complete(); });
-  desktop.addEventListener('change', () => { if (!desktop.matches) complete(); else load(); });
+  desktop.addEventListener('change', () => { if (!desktop.matches) complete(); prepare(); });
   reducedMotion.addEventListener('change', () => {
     replay.hidden = !svg || reducedMotion.matches;
     if (reducedMotion.matches) complete();
   });
   async function load() {
-    if (loading || svg || !desktop.matches) return;
+    if (failed || loading || svg || !desktop.matches) return;
     loading = true;
     try {
       const response = await fetch('assets/figures/figure1-guided.svg?v=20261212-fast2');
@@ -96,6 +115,7 @@
       rows = [...svg.querySelectorAll('.f1-row')];
       if (rows.length !== 3) throw new Error('Incomplete Figure 1 layers');
       stage.classList.add('is-ready');
+      delete stage.dataset.pending;
       replay.hidden = !svg || reducedMotion.matches;
       complete();
       if (visible && !hasPlayed && !reducedMotion.matches) play();
@@ -103,6 +123,8 @@
       // Keep the original source image and its existing lightbox if enhancement fails.
       svg = undefined; mount.replaceChildren(); replay.hidden = true;
       stage.classList.remove('is-ready');
+      failed = true;
+      fallback();
       console.warn('Figure 1 guide: using the original figure.', error);
     } finally { loading = false; }
   }

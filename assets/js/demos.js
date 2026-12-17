@@ -62,11 +62,17 @@ const groups=Array.from(document.querySelectorAll('.triplets article'),article=>
      update();
    });
  });
- new IntersectionObserver(([e])=>{visible=e.isIntersecting;
-   if(visible) for(const clip of clips){
-     if(clip.preload==='none') clip.preload='auto';
-   }
-   update()}).observe(article);
+ // Fetch nearby pairs before entry, but only play while visible.
+ const warm = new IntersectionObserver(([entry])=>{
+   if (!entry.isIntersecting) return;
+   warm.disconnect();
+   for (const clip of clips) clip.preload = 'auto';
+ }, {rootMargin:'300px 0px'});
+ warm.observe(article);
+ new IntersectionObserver(([entry])=>{
+   visible=entry.isIntersecting;
+   update();
+ }).observe(article);
  return update;
 });
 function refresh(){groups.forEach(f=>f())}

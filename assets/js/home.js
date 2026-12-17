@@ -268,15 +268,58 @@ if (gallery) {
     dots.append(dot);
   }
   grid.replaceWith(dots);
-  // Hidden slides also need to be ready before a visitor turns the first page.
-  const warmup = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    view.querySelectorAll('img').forEach(img => { img.loading = 'eager'; });
-    warmup.disconnect();
-  }, {rootMargin:'1100px 0px'});
-  warmup.observe(view);
-
-  function showSlide(index) {
+  const message = document.createElement('div');
+  message.className = 'pair-message';
+  message.setAttribute('role','status');
+  message.textContent = 'Loading examples¡­';
+  view.append(message);
+  let request = 0, pending = null, started = false, displayed = false;
+  const ready = new Map();
+  const wrap = index => (index + slides.length) % slides.length;
+  function preparePair(index) {
+    if (!ready.has(index)) {
+      const images = [...slides[index].querySelectorAll('img')];
+      const task = Promise.all(images.map(async img => {
+        img.loading = 'eager';
+        try { await img.decode(); }
+        catch {
+          img.src = img.closest('button').dataset.image;
+          await img.decode();
+        }
+      })).catch(error => { ready.delete(index); throw error; });
+      ready.set(index,task);
+    }
+    return ready.get(index);
+  }
+  async function showSlide(index, focus = false) {
+    started = true;
+    clearTimeout(timer);
+    const next = wrap(index), id = ++request;
+    pending = next;
+    [...dots.children].forEach((dot,i)=>dot.toggleAttribute('data-loading',i===next));
+    if (!displayed) message.textContent = 'Loading examples¡­';
+    try {
+      await preparePair(next);
+    } catch {
+      if (id !== request) return;
+      pending = null;
+      dots.children[next].removeAttribute('data-loading');
+      if (!displayed) {
+        const retry = document.createElement('button');
+        retry.textContent = 'Retry loading examples';
+        retry.onclick = () => showSlide(next);
+        message.replaceChildren(retry);
+      }
+      return;
+    }
+    if (id !== request) return;
+    pending = null;
+    dots.children[next].removeAttribute('data-loading');
+    message.hidden = true;
+    if (!displayed) active = next;
+    displayed = true;
+    preparePair(wrap(next+1)).catch(()=>{});
+    if (focus) dots.children[next].focus({preventScroll:true});
     const previous = active;
     active = (index + slides.length) % slides.length;
     slides.forEach((slide,i) => {
@@ -298,11 +341,16 @@ if (gallery) {
   }
   function scheduleSlide() {
     clearTimeout(timer);
-    if (!visible || hovering || document.hidden || motion.matches ||
+    if (!displayed || pending !== null || !visible || hovering || document.hidden || motion.matches ||
         gallery.matches(':focus-visible, :has(:focus-visible)') || lightbox?.hidden === false) return;
     timer = setTimeout(() => showSlide(active+1),5000);
   }
-  showSlide(0);
+  const warmup = new IntersectionObserver(([entry])=>{
+    if (!entry.isIntersecting) return;
+    warmup.disconnect();
+    if (!started) showSlide(0);
+  },{rootMargin:'1800px 0px'});
+  warmup.observe(view);
   new IntersectionObserver(([entry]) => {
     visible = entry.intersectionRatio >= .4;
     scheduleSlide();
@@ -360,8 +408,7 @@ if (gallery) {
     if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.altKey || event.metaKey) return;
     event.preventDefault();
     scheduleSlide();
-    showSlide(active + (event.key === 'ArrowRight' ? 1 : -1));
-    dots.children[active].focus({preventScroll: true});
+    showSlide((pending ?? active) + (event.key === 'ArrowRight' ? 1 : -1), true);
   });
   let start;
   view.addEventListener('dragstart', event => event.preventDefault());
