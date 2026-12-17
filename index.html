@@ -2409,6 +2409,9 @@ main { overflow-x:clip; background:#fff; --paper-rule:#dce2e6; --paper-muted:#f5
   #opening .paper-intro-header .paper-intro-links {
     display:grid;grid-template-columns:repeat(2, minmax(0, 126px));gap:10px;
   }
+  #opening .paper-intro-header .paper-intro-links > :last-child:nth-child(odd) {
+    grid-column:1 / -1; justify-self:center; width:calc((100% - 10px) / 2);
+  }
   #opening .paper-intro-header .paper-intro-links > :is(a,button):nth-child(n) {
     min-width:0; padding-inline:6px;
   }
